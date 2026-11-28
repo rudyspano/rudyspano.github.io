@@ -20,7 +20,7 @@
           frame.src = url;
         }
       }
-      var WRAPPER_VERSION = 3;
+      var WRAPPER_VERSION = 4;
       var alexaClient = null, recipient = null, recipientOrigin = null;
       var listeningUntil = 0, opened = false, pending = false, directDenied = false;
       var retry = null, watchdog = null;
@@ -55,7 +55,7 @@
           pending = false; report('skill-absente'); schedule(2000); return;
         }
         report('ouverture-demandee-skill:' + why);
-        try { alexaClient.skill.sendMessage({listen: true}, function (response) {
+        try { alexaClient.skill.sendMessage({listen: true, requestedAt: Date.now()}, function (response) {
           if (response && response.statusCode !== 200) {
             clearTimeout(watchdog);
             pending = false;
@@ -95,7 +95,7 @@
         var seconds = Math.min(120, Math.max(0, Number(data.seconds) || 0));
         listeningUntil = Date.now() + seconds * 1000;
         clearTimeout(retry);
-        if (seconds) openMicrophone();
+        if (seconds) schedule(1200); // la réponse à l’intent courant peut déjà ouvrir le micro
         else report('fin-fenetre-ecoute');
       });
       var params = new URLSearchParams(location.search);
@@ -117,6 +117,17 @@
           }
           if (alexa && alexa.skill && typeof alexa.skill.onMessage === 'function') {
             alexa.skill.onMessage(function (incoming) {
+              if (incoming && incoming.listen && !opened) {
+                clearTimeout(retry);
+                pending = true;
+                clearTimeout(watchdog);
+                watchdog = setTimeout(function () {
+                  pending = false; schedule(1200);
+                }, 5000);
+              }
+              if (incoming && incoming.microphoneRequestedAt) {
+                report('skill-recue-en-ms:' + (Date.now() - incoming.microphoneRequestedAt));
+              }
               if (incoming && incoming.screenUrl) {
                 openScreen(incoming.screenUrl);
               }
