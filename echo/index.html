@@ -20,7 +20,7 @@
           frame.src = url;
         }
       }
-      var WRAPPER_VERSION = 4;
+      var WRAPPER_VERSION = 5;
       var alexaClient = null, recipient = null, recipientOrigin = null;
       var listeningUntil = 0, opened = false, pending = false, directDenied = false;
       var retry = null, watchdog = null;
@@ -73,7 +73,7 @@
         watchdog = setTimeout(function () {
           directDenied = true;
           pending = false; report('ouverture-non-confirmee'); schedule(2000);
-        }, 5000);
+        }, 20000);
         if (!directDenied && alexaClient.voice && typeof alexaClient.voice.requestMicrophoneOpen === 'function') {
           try {
             alexaClient.voice.requestMicrophoneOpen({
@@ -123,7 +123,7 @@
                 clearTimeout(watchdog);
                 watchdog = setTimeout(function () {
                   pending = false; schedule(1200);
-                }, 5000);
+                }, 20000);
               }
               if (incoming && incoming.microphoneRequestedAt) {
                 report('skill-recue-en-ms:' + (Date.now() - incoming.microphoneRequestedAt));
