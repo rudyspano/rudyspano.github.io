@@ -42,7 +42,7 @@
     .ippon-review button:focus-visible,.ippon-review input:focus-visible { outline:2px solid #f3d48b; outline-offset:3px; }
     .ippon-badge { position:absolute; top:18px; left:20px; font-size:10px; letter-spacing:.16em;
       color:#f0dfb8; background:#121a13cc; padding:8px 10px; border-left:2px solid #d3b777; pointer-events:none; }
-    .ippon-word { position:absolute; right:24px; bottom:34px; text-align:right; pointer-events:none;
+    .ippon-word { position:absolute; right:24px; top:18px; text-align:right; pointer-events:none;
       font:italic 600 clamp(24px,4vw,44px) Georgia,serif; letter-spacing:.12em; color:#fff1cf;
       text-shadow:0 3px 20px #000; }
     .ippon-caption { position:absolute; left:20px; bottom:16px; font-size:11px; color:#ffedc5;
@@ -70,7 +70,7 @@
       .ippon-tabs { width:100%; } .ippon-tabs button { flex:1; }
       .ippon-bottom { padding:12px; } .ippon-transport { flex-wrap:wrap; }
       .ippon-badge { top:10px; left:12px; padding:6px; font-size:8px; }
-      .ippon-word { right:12px; bottom:26px; } .ippon-caption { left:12px; bottom:10px; font-size:9px; }
+      .ippon-word { right:12px; top:12px; } .ippon-caption { left:12px; bottom:10px; font-size:9px; }
     }
     @media (max-height:520px) and (orientation:landscape) {
       .ippon-head { padding:8px 14px; } .ippon-head h1 { font-size:20px; margin:0; }
@@ -304,7 +304,7 @@
   function select(id) {
     sceneState.attackId = id;
     state.time = 0; state.playing = true; state.last = null;
-    history.replaceState(null, "", `?preview=ippon&attack=${id}&v=zanshin-2`);
+    history.replaceState(null, "", `?preview=ippon&attack=${id}&v=zanshin-3`);
     updateControls(); render();
   }
   document.querySelectorAll("[data-technique]").forEach(button => button.addEventListener("click", () => select(button.dataset.technique)));
