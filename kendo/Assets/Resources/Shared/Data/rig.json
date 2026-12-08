@@ -403,6 +403,24 @@
     "pointsToWin": 2, "pointCallSeconds": 2.2, "matchCallSeconds": 3.0,
     "returnToPlacesSeconds": 4.0,
 
+    /* La taille de chaque homme, `size`, est une part du rig écrit : un seul nombre
+       pour tout le personnage, de sa garde à son shinai, puisque chacun de ses
+       sommets passe déjà par son placement. Quinze pour cent en plus ou en moins
+       au maximum — c'est fait pour qu'on reconnaisse cinq hommes d'un coup d'œil,
+       pas pour offrir à l'un d'eux une allonge à laquelle personne ne répond. La taille
+       se lit sur ses hanches : le combat mesure ses distances là, et elles doivent
+       tomber où le combat le dit quelle que soit la carrure. Seule la hauteur des
+       cibles suit — un petit homme porte son men plus bas, et c'est le but.
+
+       Un seul tsuki par combat. Le premier ippon appelé le met en main — le sien
+       comme celui qu'on encaisse, un point étant dans les deux cas un échange
+       traversé — et le porter l'épuise pour le reste du combat ; les ippons
+       suivants n'en redonnent pas. La touche reste à l'écran de bout en bout,
+       éteinte tant qu'on ne l'a pas, comme n'importe quelle touche qui ne répond
+       pas. C'est le coup qu'on ne porte pas de gaieté de cœur : pointe à la gorge,
+       il ne pardonne pas la distance, et n'en avoir qu'un le rend à ce qu'il est. */
+    "thrustsPerBout": 1,
+
     /* Et une coupe qui marque se porte jusqu'au bout : celui qui a touché entre
        dans l'autre au lieu de s'arrêter au bout de sa lame, les deux corps se
        retrouvent à `closestToPartner` — le tsubazeriai —, et c'est de ce contact
@@ -470,7 +488,7 @@
            kiai qui se voie en face. */
         "name": "Yoshi", "keikogi": "marine", "hakama": "marine", "armour": "bois",
         "background": "1",
-        "pace": 0.5, "guard": "chudan",
+        "pace": 0.5, "size": 1.0, "guard": "chudan",
         "wanderOut": -48, "wanderIn": 8, "decisionSeconds": 1.0,
 
         /* Une chance par décision, et seulement à distance juste, sans quoi il
@@ -488,7 +506,7 @@
            Elle rend aussi la cible illisible, le kote et le men montant pareillement. */
         "name": "Sojiro", "keikogi": "blanc", "hakama": "marine", "armour": "or",
         "background": "2",
-        "pace": 0.75, "guard": "chudan",
+        "pace": 0.75, "size": 0.9, "guard": "chudan",
         "wanderOut": -44, "wanderIn": 10, "decisionSeconds": 0.9,
         "attackChance": 0.16, "attackList": [ "men", "kote" ],
         "smallAmplitudeChance": 0.5,
@@ -501,7 +519,7 @@
            besoin de reculer pour être hors d'atteinte. */
         "name": "Naoki", "keikogi": "blanc", "hakama": "creme", "armour": "nuit",
         "background": "3",
-        "pace": 1.0, "guard": "chudan",
+        "pace": 1.0, "size": 1.05, "guard": "chudan",
         "wanderOut": -40, "wanderIn": 12, "decisionSeconds": 0.8,
         "attackChance": 0.28, "attackList": [ "men", "kote" ],
         "smallAmplitudeChance": 0.5,
@@ -519,7 +537,7 @@
            jamais. Sa défense est qu'il frappe le premier. */
         "name": "Masahiro", "keikogi": "marine", "hakama": "marine", "armour": "ecaille",
         "background": "4",
-        "pace": 1.5, "guard": "jodan",
+        "pace": 1.5, "size": 1.15, "guard": "jodan",
         "wanderOut": -36, "wanderIn": 12, "decisionSeconds": 0.6,
         "attackChance": 0.4, "attackList": [ "men", "kote" ],
         "smallAmplitudeChance": 0.0,
@@ -536,7 +554,7 @@
            lame basse, le tsuki contre l'une comme l'autre. */
         "name": "Kim", "keikogi": "blanc", "hakama": "blanc", "armour": "laiton",
         "background": "5",
-        "pace": 2.0, "guard": "chudan",
+        "pace": 2.0, "size": 1.1, "guard": "chudan",
         "wanderOut": -32, "wanderIn": 14, "decisionSeconds": 0.5,
         "attackChance": 0.45,
         "attackList": [ "men", "kote", "do", "tsuki" ],

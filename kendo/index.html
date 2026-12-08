@@ -2912,6 +2912,7 @@ function bladeHiddenBeyond(pose, skeleton, placement, contactWorld) {
 }
 
 function render() {
+  if (window.ipponPreview) return window.ipponPreview.render();
   const frame = viewState.currentFrame;
   const isAttackSequence = sceneState.sequence === "attack";
   const placement = actorPlacement();
@@ -3168,6 +3169,11 @@ function updateReadout(frame, pose, placement, defenderPose) {
 let lastTimestamp = null;
 
 function animationTick(timestamp) {
+  if (window.ipponPreview) {
+    window.ipponPreview.tick(timestamp);
+    requestAnimationFrame(animationTick);
+    return;
+  }
   if (lastTimestamp === null) lastTimestamp = timestamp;
   const elapsedSeconds = (timestamp - lastTimestamp) / 1000;
   lastTimestamp = timestamp;
@@ -3478,6 +3484,16 @@ async function start() {
   buildLegend();
   bindControls();
   applyFrameFromQueryString();
+  // La revue d'ippon reste une expérience de maquette, hors des données Unity.
+  if (new URLSearchParams(location.search).get("preview") === "ippon") {
+    await new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      script.src = "ippon-preview.js" + ASSET_VERSION_QUERY;
+      script.onload = resolve;
+      script.onerror = reject;
+      document.head.appendChild(script);
+    });
+  }
   resizeCanvas();
   requestAnimationFrame(animationTick);
 }
