@@ -8,8 +8,10 @@
   const PASS_SPEED = 1.5;
   const passStart = (82 - 44 + 10) / 60 + 0.065;
   const passEnd = passStart + (2.65 - passStart) / PASS_SPEED;
-  const turnEnd = passEnd + 0.70;
-  const duration = turnEnd + 2.45;
+  const turnEnd = passEnd + 0.36;
+  const returnStart = turnEnd + 1.60;
+  const returnSeconds = 0.30 + 2.20 + 0.40;
+  const duration = returnStart + returnSeconds + 0.35;
   const state = { time: 0, playing: true, speed: 1, loop: true, mirrored: false,
     last: null, zoom: true, ready: false };
   const names = { men: "Men", kote: "Kote", do: "Dō" };
@@ -48,8 +50,8 @@
     .ippon-caption { position:absolute; left:20px; bottom:16px; font-size:11px; color:#ffedc5;
       text-shadow:0 1px 5px #000; pointer-events:none; }
     .ippon-bottom { padding:16px 24px 18px; }
-    .ippon-phases { display:flex; gap:6px; margin-bottom:12px; }
-    .ippon-review .ippon-phases button { flex:1; min-height:32px; padding:6px; font-size:11px;
+    .ippon-phases { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:12px; }
+    .ippon-review .ippon-phases button { flex:1; min-width:88px; min-height:32px; padding:6px; font-size:11px;
       border:0; border-top:2px solid #344237; border-radius:0; color:#94a391; background:transparent; }
     .ippon-review .ippon-phases button[aria-current=true] { border-color:#d3b777; color:#f6dfad; }
     .ippon-transport { display:flex; align-items:center; gap:8px; }
@@ -93,7 +95,8 @@
   bottom.className = "ippon-bottom";
   bottom.innerHTML = `<nav class="ippon-phases" aria-label="Étapes de la séquence">
     <button data-time="0">01 · Frappe</button><button data-time="0.95">02 · Dépassement</button>
-    <button data-time="${passEnd}">03 · Pivot</button><button data-time="${turnEnd + 0.1}">04 · Zanshin</button></nav>
+    <button data-time="${passEnd}">03 · Pivot</button><button data-time="${turnEnd + 0.1}">04 · Zanshin</button>
+    <button data-time="${returnStart + 0.8}">05 · Retour dos tourné</button><button data-time="${returnStart + 2.75}">06 · En place</button></nav>
     <div class="ippon-transport"><button id="ipponPlay" aria-label="Mettre en pause">Pause</button>
     <button id="ipponReplay">Rejouer</button><input id="ipponSeek" aria-label="Position dans l’animation" type="range" min="0" max="${duration}" step="0.01" value="0">
     <span class="ippon-time" id="ipponTime"></span><button id="ipponSpeed" aria-pressed="false">Ralenti ×0,35</button></div>
@@ -189,14 +192,29 @@
     // plan, sa gauche passe derrière le partenaire. Le pivot prend le sens
     // opposé et ramène la trajectoire vers lui, au lieu du même miroir 2D.
     const exitSide = sceneState.attackId === "kote" ? -1 : 1;
-    const yaw = -exitSide * Math.PI * turn;
-    const turnArc = Math.sin(Math.PI * turn);
-    const root = (time < release + 0.065 ? written.rootX : releasePose.rootX + travelled)
-      + turnArc * 12;
-    const lateral = (written.lateralOffset || 0) * (1 - bodyRise)
+    let root = time < release + 0.065 ? written.rootX : releasePose.rootX + travelled;
+    let lateral = (written.lateralOffset || 0) * (1 - bodyRise)
       + exitSide * (48 - 24 * turn) * bodyRise;
+    const returning = time >= returnStart;
+    const homeProgress = smooth((time - returnStart) / returnSeconds);
+    const walk = smooth((time - returnStart - 0.30) / 2.20);
+    const arrival = smooth((time - returnStart - 0.30 - 2.20) / 0.40);
+    let facing = turn < 0.5 ? 1 : -1;
+    let ghostWeight = Math.min(turn, 1 - turn);
+    if (returning) {
+      root = lerp(endX, attack.keyframeList[0].pose.rootX, walk);
+      lateral *= 1 - walk;
+      const walkingPose = { ...guard, gripX:25, gripY:87, shinaiDegrees:8 };
+      Object.assign(pose, blendPoses(pose, walkingPose, smooth((time - returnStart) / 0.45)));
+      Object.assign(pose, blendPoses(pose, guard, arrival));
+      const gait = Math.sin(Math.PI * walk) * Math.sin(endX * walk / 16);
+      pose.rightAnkleX += gait * 8; pose.leftAnkleX -= gait * 8;
+      pose.rightAnkleY += Math.max(0, gait) * 3; pose.leftAnkleY += Math.max(0, -gait) * 3;
+      facing = arrival < 0.5 ? -1 : 1;
+      ghostWeight = Math.min(arrival, 1 - arrival);
+    }
     const closeUp = state.zoom ? smooth((time - passEnd + 0.15) / 0.85) : 0;
-    const floorFraction = lerp(0.94, 1.30, closeUp);
+    const floorFraction = lerp(0.94, 1.30, closeUp * (1 - homeProgress));
     const zoomProgress = state.zoom ? smooth((time - impact) / (turnEnd - impact)) : 0;
     // Compenser la profondeur pour un même gros plan après Men et Kote.
     const actorDepthScale = 1 + lateral * LATERAL_SCALE_PER_CM;
@@ -207,22 +225,40 @@
     // Garder de l'air au-dessus du shinai : le zoom peut continuer dès que les
     // mains redescendent pendant le pivot, sans couper la pointe du Men.
     const zoomLimit = 325 * (floorFraction - 0.08) / (highest + 8);
-    return { pose, root, frame: writtenFrame, impact, turn, yaw, exitSide, floorFraction,
-      zoom: Math.min(wantedZoom, Math.max(1, zoomLimit)), focus: lerp(180, root - 12, smooth((time - impact) / 0.95)),
+    return { pose, root, frame: writtenFrame, impact, turn, ghostWeight, returning, arrival, exitSide, floorFraction,
+      zoom: lerp(1, Math.min(wantedZoom, Math.max(1, zoomLimit)), 1 - homeProgress), focus: lerp(180, root - 12, smooth((time - impact) / 0.95) * (1 - homeProgress)),
       lateral, passStart, passEnd, turnEnd,
-      phase: time < release + 0.065 ? 0 : time < passEnd ? 1 : time < turnEnd ? 2 : 3,
-      facing: turn < 0.5 ? 1 : -1 };
+      phase: returning ? arrival > 0 ? 5 : 4 : time < release + 0.065 ? 0 : time < passEnd ? 1 : time < turnEnd ? 2 : 3,
+      facing };
   }
 
-  function paintActor(pose, actor, squeeze = 1, turnShear = 0) {
+  function paintActor(pose, actor, ghostWeight = 0) {
     const skeleton = solveSkeleton(pose);
-    actor.armOverMendare = armPassesOverMendare(skeleton, actor.facesRight ? "right" : "left");
-    context.save();
-    context.translate(actor.originX, 0);
-    context.transform(squeeze, 0, turnShear, 1, 0, 0);
-    context.translate(-actor.originX, 0);
-    drawActor(actor, skeleton);
-    context.restore();
+    const draw = (facesRight, opacity) => {
+      context.save(); context.globalAlpha = opacity;
+      const placed = { ...actor, facesRight,
+        lateral:(actor.lateral || 0) * (actor.facesRight === facesRight ? 1 : -1),
+        armOverMendare:armPassesOverMendare(skeleton, facesRight ? "right" : "left") };
+      drawActor(placed, skeleton); context.restore();
+    };
+    if (ghostWeight > 0.001) draw(!actor.facesRight, ghostWeight);
+    draw(actor.facesRight, 1 - ghostWeight);
+    if (ghostWeight > 0.005) {
+      context.save(); context.strokeStyle = `rgba(224,240,255,${ghostWeight * 0.56})`;
+      const scale = 1 + (actor.lateral || 0) * (actor.facesRight ? 1 : -1) * LATERAL_SCALE_PER_CM;
+      const drop = (actor.lateral || 0) * (actor.facesRight ? 1 : -1) * LATERAL_DROP_PER_CM;
+      for (let rank = 0; rank < 3; rank++) {
+        context.lineWidth = (3.5 - rank * 0.6) * scale; context.beginPath();
+        for (let i = 0; i <= 8; i++) {
+          const across = (i - 4) / 4;
+          const x = actor.originX + across * (49 - rank * 4) * scale;
+          const y = (72 + rank * 29 + Math.cos(across * Math.PI * 0.5) * 9) * scale - drop;
+          if (i) context.lineTo(x,y); else context.moveTo(x,y);
+        }
+        context.stroke();
+      }
+      context.restore();
+    }
     return skeleton;
   }
 
@@ -260,11 +296,13 @@
     context.lineCap = "round"; context.lineJoin = "round";
     const defender = buildDefenderPose(Math.min(150, 44 + state.time * 60));
     // Le receveur se réoriente vers le frappeur après son passage.
-    const defenderTurn = smooth((state.time - (passEnd - 0.35)) / 0.65);
+    const defenderTurn = smooth((state.time - (passEnd - 0.20)) / 0.36);
     const defenderLocal = localPose(defender);
-    const defenderFacing = defenderTurn < 0.5 ? false : true;
+    if (s.returning) Object.assign(defenderLocal, blendPoses(defenderLocal, localPose(currentAttack().keyframeList[0].pose), smooth((state.time - returnStart) / 0.45)));
+    const defenderFacing = s.returning ? s.arrival < 0.5 : defenderTurn >= 0.5;
+    const defenderGhost = s.returning ? Math.min(s.arrival, 1 - s.arrival) : Math.min(defenderTurn, 1 - defenderTurn);
     const paintDefender = () => paintActor(defenderLocal, { originX:MOTODACHI_BASE_X - defender.rootX,
-      facesRight:defenderFacing }, Math.max(0.18, Math.abs(Math.cos(defenderTurn * Math.PI))));
+      facesRight:defenderFacing }, defenderGhost);
     const actor = { originX:s.root, facesRight:s.facing > 0, lateral:s.lateral * s.facing,
       bladeFlex:state.time < 1 ? bladeFlexAmount(s.frame) : 0 };
     // Même butée au contact que dans la maquette de référence.
@@ -275,7 +313,7 @@
     // Le Kote contourne au fond : le partenaire doit réellement l'occulter.
     // Men et Dō contournent au premier plan et restent dessinés par-dessus.
     if (s.lateral >= 0) paintDefender();
-    const skeleton = paintActor(s.pose, actor, Math.max(0.18, Math.abs(Math.cos(s.yaw))), Math.sin(s.yaw) * 0.065);
+    const skeleton = paintActor(s.pose, actor, s.ghostWeight);
     if (s.lateral < 0) paintDefender();
     if (state.time < s.impact + 0.3) {
       drawImpactEffects(s.frame, toWorld(actor, skeleton.rightFoot.ball), target, null);
@@ -287,7 +325,7 @@
     if (fade > 0) { context.fillStyle = `rgba(16,23,19,${fade})`; context.fillRect(0,0,width,height); }
     $("ipponWord").textContent = state.time >= s.impact && state.time < 1.65 ? "IPPON" : s.phase === 3 && state.time < duration - 0.5 ? "ZANSHIN" : "";
     $("ipponCaption").textContent = ["La coupe", s.exitSide > 0 ? "Dépasser sur sa droite · ×1,5" : "Dépasser sur sa gauche · ×1,5",
-      s.exitSide > 0 ? "Pivoter vers sa gauche" : "Pivoter vers sa droite", "Zanshin · présence maintenue"][s.phase];
+      s.exitSide > 0 ? "Pivoter vers sa gauche" : "Pivoter vers sa droite", "Zanshin · présence maintenue", "Revenir à sa place · dos à l’adversaire", "Arrêt puis demi-tour · retour en garde"][s.phase];
     $("ipponTime").textContent = state.time.toFixed(1) + " / " + duration.toFixed(1).replace(".", ",") + " s";
     $("ipponSeek").value = state.time;
     document.querySelectorAll("[data-time]").forEach((button, i) => button.setAttribute("aria-current", String(i === s.phase)));
