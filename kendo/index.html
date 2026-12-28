@@ -1891,6 +1891,70 @@ function hakamaSprite(skeleton) {
 
 const hakamaTintCache = {};
 
+/** Lisse le bord avant du hakama debout. La jupe est étirée de plus du double
+    en largeur (voir drawHakamaTriangle) : chaque cran d'un ou deux pixels du
+    contour de la vignette devenait une marche bien visible, et le devant avait
+    l'air en escalier. On remplace le contour par sa moyenne glissante sur les
+    lignes voisines — la forme et l'inclinaison ne changent pas, seuls les
+    crans disparaissent — et on ré-échantillonne la bande de tissu qui longe ce
+    bord pour qu'il l'accompagne, avec une bordure adoucie par l'alpha. Le haut
+    (sous le tare) et l'ourlet (là où le bord tourne) ne sont pas touchés. */
+function smoothHakamaFrontEdge(pixels, width, height) {
+  const data = pixels.data;
+  const firstRow = 110, lastRow = Math.round(height * 0.915), fade = 36, band = 26, radius = 15;
+  const edge = new Float32Array(height).fill(-1);
+  for (let row = 0; row < height; row++) {
+    for (let column = width - 1; column >= 0; column--) {
+      if (data[(row * width + column) * 4 + 3] > 128) { edge[row] = column + 1; break; }
+    }
+  }
+  const kernel = [];
+  for (let offset = -radius * 2; offset <= radius * 2; offset++) {
+    kernel.push(Math.exp(-(offset * offset) / (2 * radius * radius)));
+  }
+  const smoothed = new Float32Array(height);
+  for (let row = firstRow; row <= lastRow; row++) {
+    let sum = 0, weight = 0;
+    kernel.forEach((value, index) => {
+      const neighbour = Math.min(lastRow, Math.max(firstRow, row + index - radius * 2));
+      sum += edge[neighbour] * value;
+      weight += value;
+    });
+    smoothed[row] = sum / weight;
+  }
+  const ramp = (row, from, to) => Math.max(0, Math.min(1, (row - from) / (to - from)));
+  const copy = new Uint8ClampedArray(data);
+  /* Lecture à la position réelle `x` de la ligne, couleurs pondérées par l'alpha
+     pour que le bord ne prenne pas la teinte des pixels transparents. */
+  const sample = (row, x) => {
+    const base = Math.floor(x - 0.5), fraction = x - 0.5 - base;
+    let red = 0, green = 0, blue = 0, alpha = 0;
+    for (let tap = 0; tap < 2; tap++) {
+      const column = Math.max(0, Math.min(width - 1, base + tap));
+      const index = (row * width + column) * 4;
+      const weight = tap ? fraction : 1 - fraction;
+      const opacity = copy[index + 3] / 255 * weight;
+      red += copy[index] * opacity; green += copy[index + 1] * opacity;
+      blue += copy[index + 2] * opacity; alpha += opacity;
+    }
+    return alpha > 0 ? [red / alpha, green / alpha, blue / alpha, alpha * 255] : [0, 0, 0, 0];
+  };
+  for (let row = firstRow; row <= lastRow; row++) {
+    const mix = ramp(row, firstRow, firstRow + fade) * (1 - ramp(row, lastRow - fade, lastRow));
+    const original = edge[row];
+    if (original < 0 || mix <= 0) continue;
+    const target = original + (smoothed[row] - original) * mix;
+    if (Math.abs(target - original) < 0.02) continue;
+    const start = original - band;
+    for (let column = Math.floor(start); column < Math.min(width, Math.ceil(target) + 2); column++) {
+      const from = start + (column + 0.5 - start) * (original - start) / (target - start);
+      const [red, green, blue, alpha] = sample(row, from);
+      const index = (row * width + column) * 4;
+      data[index] = red; data[index + 1] = green; data[index + 2] = blue; data[index + 3] = alpha;
+    }
+  }
+}
+
 /** Bring neutral rear-panel shadows into the same indigo palette, preserving folds and alpha. */
 function hakamaClothImage(piece) {
   const original = pieceImages[piece];
@@ -1913,6 +1977,7 @@ function hakamaClothImage(piece) {
     pixels.data[index + 1] = green + (shade * 0.9 + 15 - green) * weight;
     pixels.data[index + 2] = blue + (shade + 32 - blue) * weight;
   }
+  if (piece === "hakama-ouvert") smoothHakamaFrontEdge(pixels, tinted.width, tinted.height);
   tintContext.putImageData(pixels, 0, 0);
   hakamaTintCache[piece] = tinted;
   return tinted;
@@ -2069,26 +2134,31 @@ function drawHakamaTriangle(image, sourceList, targetList, imageClip) {
     const middle = image.naturalWidth * 0.5;
     const stripHeight = image.naturalHeight / 32;
     context.drawImage(image, 0, 0, middle, image.naturalHeight, 0, 0, middle, image.naturalHeight);
-    for (let strip = 0; strip < 32; strip++) {
-      const top = strip * stripHeight;
-      const bottom = (strip + 1) * stripHeight;
-      const fullnessAt = row => Math.pow(Math.sin(Math.PI * row / 32), 2)
-        * imageClip.frontFullness * image.naturalWidth;
-      const extensionAt = (row, amount) => Math.min(1, row / 10) * amount
-        / Math.max(0.000001, Math.abs(a));
-      // Cancel the image shear so the rear edge hangs vertically in world space.
-      const rearEdgeAt = row => middle - (middle + fullnessAt(16)) * imageClip.rearFullness
-        - (Math.abs(a) > 0.000001 ? c / a : 0) * (row - 16) * stripHeight
-        - extensionAt(row, imageClip.rearExtension);
-      const frontEdgeAt = row => image.naturalWidth + fullnessAt(row)
-        + extensionAt(Math.min(32, row * 2), imageClip.frontExtension);
-      const source = [{ x: middle, y: top }, { x: image.naturalWidth, y: top },
-        { x: image.naturalWidth, y: bottom }, { x: middle, y: bottom }];
-      const target = [{ x: rearEdgeAt(strip), y: top }, { x: frontEdgeAt(strip), y: top },
-        { x: frontEdgeAt(strip + 1), y: bottom }, { x: rearEdgeAt(strip + 1), y: bottom }];
-      for (const indexList of [[0, 1, 2], [0, 2, 3]]) {
-        drawHakamaTriangle(image, indexList.map(index => source[index]), indexList.map(index => target[index]));
-      }
+    /* Le bord se calcule bande par bande, et chaque bande est posée d'un seul
+       drawImage horizontal : le tissu ne s'étire que dans le sens de la largeur,
+       donc une bande fine est exacte. Deux triangles par tranche de seize pixels
+       donnaient au contraire, sur le bord avant, un escalier — le triangle qui
+       porte presque tout le bord ignorait le déplacement du bord arrière, et le
+       reste du déplacement tombait d'un coup dans l'autre. Le léger
+       recouvrement d'une bande sur la suivante évite aussi le jour entre elles. */
+    const fullnessAt = row => Math.pow(Math.sin(Math.PI * row / 32), 2)
+      * imageClip.frontFullness * image.naturalWidth;
+    const extensionAt = (row, amount) => Math.min(1, row / 10) * amount
+      / Math.max(0.000001, Math.abs(a));
+    // Cancel the image shear so the rear edge hangs vertically in world space.
+    const rearEdgeAt = row => middle - (middle + fullnessAt(16)) * imageClip.rearFullness
+      - (Math.abs(a) > 0.000001 ? c / a : 0) * (row - 16) * stripHeight
+      - extensionAt(row, imageClip.rearExtension);
+    const frontEdgeAt = row => image.naturalWidth + fullnessAt(row)
+      + extensionAt(Math.min(32, row * 2), imageClip.frontExtension);
+    const bandsPerStrip = 4;
+    const bandHeight = stripHeight / bandsPerStrip;
+    for (let band = 0; band < 32 * bandsPerStrip; band++) {
+      const top = band * bandHeight;
+      const row = (band + 0.5) / bandsPerStrip;
+      const rearEdge = rearEdgeAt(row), frontEdge = frontEdgeAt(row);
+      context.drawImage(image, middle, top, image.naturalWidth - middle, bandHeight,
+        rearEdge, top, frontEdge - rearEdge, bandHeight + 0.5);
     }
     context.restore();
     return;
